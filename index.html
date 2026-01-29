@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Học Tốt Tin Học 9: Hàm COUNTIF</title>
+    
+    <!-- Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- MediaPipe Face Mesh Dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+
+    <style>
+        /* Custom Styles for Spreadsheet Look */
+        .spreadsheet-table {
+            border-collapse: collapse;
+            width: 100%;
+            font-family: 'Courier New', Courier, monospace;
+            background: white;
+            color: black;
+            font-size: 0.9rem;
+        }
+        .spreadsheet-table th, .spreadsheet-table td {
+            border: 1px solid #cbd5e1;
+            padding: 4px 8px;
+            text-align: center;
+        }
+        .spreadsheet-table th {
+            background-color: #f1f5f9;
+            font-weight: bold;
+        }
+        
+        /* Camera Mirroring & Hiding Input Video */
+        .input_video {
+            display: none !important; /* Force hide the raw video feed */
+        }
+        .output_canvas {
+            transform: scaleX(-1); /* Mirror the canvas so movement feels natural */
+            border-radius: 1rem;
+            width: 480px;
+            height: 360px;
+            object-fit: cover;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        /* Answer Card Styles */
+        .answer-card {
+            transition: all 0.3s ease;
+            border: 4px solid transparent;
+        }
+        .answer-card.selected-left {
+            border-color: #3b82f6; /* Blue */
+            transform: scale(1.05);
+            background-color: #eff6ff;
+        }
+        .answer-card.selected-right {
+            border-color: #3b82f6;
+            transform: scale(1.05);
+            background-color: #eff6ff;
+        }
+        .answer-card.correct {
+            border-color: #22c55e; /* Green */
+            background-color: #dcfce7;
+        }
+        .answer-card.incorrect {
+            border-color: #ef4444; /* Red */
+            background-color: #fee2e2;
+            opacity: 0.6;
+        }
+
+        /* Circular Progress for Holding Answer */
+        .hold-progress {
+            height: 8px;
+            width: 0%;
+            background-color: #3b82f6;
+            transition: width 0.1s linear;
+        }
+
+        /* Music Toggle Button Animation */
+        .music-btn {
+            transition: transform 0.2s;
+        }
+        .music-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+    <!-- Header -->
+    <header class="bg-blue-600 text-white p-4 shadow-lg">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold flex items-center gap-2">
+                🎯 Tin Học 9
+                <!-- Music Toggle Button -->
+                <button id="music-toggle" class="ml-4 bg-blue-700 hover:bg-blue-800 p-2 rounded-full music-btn" title="Bật/Tắt nhạc">
+                    <span id="music-icon">🔇</span>
+                </button>
+            </h1>
+            <div class="text-lg font-semibold">Câu hỏi: <span id="q-current">0</span>/7 | Điểm: <span id="score-display">0</span></div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow container mx-auto p-4 flex flex-col items-center justify-center relative">
+        
+        <!-- Audio Elements -->
+        <!-- Nhạc nền vui vẻ, miễn phí bản quyền từ Pixabay -->
+        <audio id="bg-music" loop>
+            <source src="https://cdn.pixabay.com/audio/2022/03/15/audio_c8c8a73467.mp3" type="audio/mpeg">
+        </audio>
+
+        <!-- START SCREEN -->
+        <div id="start-screen" class="text-center max-w-2xl bg-white p-8 rounded-2xl shadow-xl z-50">
+            <h2 class="text-3xl font-bold mb-4 text-blue-800">Luyện tập Hàm COUNTIF</h2>
+            <p class="mb-6 text-lg text-slate-600">
+                Ôn tập kiến thức về cú pháp và ứng dụng hàm đếm có điều kiện trong chương trình Tin học 9.
+            </p>
+            <div class="bg-blue-50 p-6 rounded-lg mb-8 text-left border-l-4 border-blue-500">
+                <h3 class="font-bold text-blue-700 mb-2">📖 Hướng dẫn cách chơi:</h3>
+                <ul class="list-disc pl-5 space-y-2">
+                    <li>Camera sẽ theo dõi khuôn mặt của bạn.</li>
+                    <li>Nghiêng đầu sang <strong>TRÁI</strong> để chọn đáp án A.</li>
+                    <li>Nghiêng đầu sang <strong>PHẢI</strong> để chọn đáp án B.</li>
+                    <li>Giữ yên đầu ở vị trí nghiêng trong <strong>1 giây</strong> để chốt đáp án.</li>
+                </ul>
+            </div>
+            <button id="start-btn" class="bg-blue-600 hover:bg-blue-700 text-white text-xl font-bold py-4 px-10 rounded-full transition shadow-lg flex items-center justify-center mx-auto gap-2">
+                <span id="btn-text">Bắt đầu & Bật nhạc 🎵</span>
+                <svg id="loading-spinner" class="animate-spin h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </button>
+            <p id="error-msg" class="text-red-500 mt-4 hidden">Không thể truy cập camera. Vui lòng cấp quyền.</p>
+        </div>
+
+        <!-- GAME AREA (Hidden initially) -->
+        <div id="game-area" class="w-full max-w-6xl hidden flex-col items-center">
+            
+            <!-- Camera Feed -->
+            <div class="relative mb-6">
+                <video class="input_video"></video>
+                <canvas class="output_canvas bg-black border-4 border-slate-300"></canvas>
+                
+                <!-- Countdown Overlay -->
+                <div id="countdown-overlay" class="absolute inset-0 flex items-center justify-center bg-black/70 rounded-2xl hidden z-20">
+                    <span id="countdown-text" class="text-6xl font-bold text-white">3</span>
+                </div>
+
+                <!-- Feedback Overlay -->
+                <div id="feedback-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-white/90 rounded-2xl hidden z-10 p-4 text-center">
+                    <h3 id="feedback-title" class="text-3xl font-bold mb-2">Đúng!</h3>
+                    <p id="feedback-desc" class="text-lg text-slate-700 font-medium">Giải thích ngắn gọn ở đây.</p>
+                </div>
+            </div>
+
+            <!-- Question & Answers Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-6 w-full h-full">
+                
+                <!-- Option A (Left) -->
+                <div class="md:col-span-3 order-2 md:order-1 flex flex-col">
+                    <div id="card-left" class="answer-card bg-white p-6 rounded-xl shadow-md h-full flex flex-col justify-center items-center cursor-pointer relative overflow-hidden">
+                        <div class="absolute top-0 left-0 h-2 bg-slate-200 w-full">
+                            <div id="progress-left" class="hold-progress"></div>
+                        </div>
+                        <div class="text-slate-400 font-bold mb-2">LỰA CHỌN TRÁI</div>
+                        <div id="opt-left-content" class="text-2xl font-bold text-center text-blue-900">
+                            =COUNTIF(...)
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Question Center -->
+                <div class="md:col-span-6 order-1 md:order-2 bg-white p-6 rounded-xl shadow-md flex flex-col">
+                    <div class="mb-4">
+                        <h2 class="text-xl font-bold text-slate-800 mb-2">Câu hỏi:</h2>
+                        <p id="question-text" class="text-lg text-slate-700">Nội dung câu hỏi sẽ hiện ở đây.</p>
+                    </div>
+                    
+                    <!-- Data Table -->
+                    <div class="flex-grow flex items-center justify-center bg-slate-100 rounded-lg p-4 overflow-x-auto">
+                        <div id="data-table-container">
+                            <!-- Table injected by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Option B (Right) -->
+                <div class="md:col-span-3 order-3 md:order-3 flex flex-col">
+                    <div id="card-right" class="answer-card bg-white p-6 rounded-xl shadow-md h-full flex flex-col justify-center items-center cursor-pointer relative overflow-hidden">
+                        <div class="absolute top-0 left-0 h-2 bg-slate-200 w-full">
+                            <div id="progress-right" class="hold-progress"></div>
+                        </div>
+                        <div class="text-slate-400 font-bold mb-2">LỰA CHỌN PHẢI</div>
+                        <div id="opt-right-content" class="text-2xl font-bold text-center text-blue-900">
+                            =COUNTIF(...)
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            
+            <p class="mt-6 text-slate-500 text-sm animate-pulse">
+                ℹ️ Nghiêng đầu và giữ 1 giây để chọn.
+            </p>
+        </div>
+
+        <!-- END SCREEN -->
+        <div id="end-screen" class="text-center max-w-lg bg-white p-8 rounded-2xl shadow-xl hidden">
+            <h2 class="text-3xl font-bold mb-4 text-blue-800">Kết quả chung cuộc</h2>
+            <div class="text-6xl font-bold text-blue-600 mb-4">
+                <span id="final-score">0</span>/7
+            </div>
+            <p id="final-msg" class="text-xl text-slate-700 mb-8">Bạn đã làm rất tốt!</p>
+            <button onclick="location.reload()" class="bg-blue-600 hover:bg-blue-700 text-white text-xl font-bold py-3 px-8 rounded-full transition shadow-lg">
+                Làm lại bài
+            </button>
+        </div>
+
+    </main>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- 1. QUIZ DATA (Based on Grade 9 Curriculum) ---
+        const questions = [
+            {
+                text: "Để đếm số học sinh có điểm môn Tin học là 10, cú pháp nào sau đây là ĐÚNG?",
+                table: `
+                    <table class="spreadsheet-table">
+                        <tr><th></th><th>A</th><th>B</th></tr>
+                        <tr><th>1</th><td>Tên</td><td>Điểm</td></tr>
+                        <tr><th>2</th><td>An</td><td>9</td></tr>
+                        <tr><th>3</th><td>Bình</td><td>10</td></tr>
+                        <tr><th>4</th><td>Chi</td><td>10</td></tr>
+                    </table>`,
+                left: '=COUNTIF(B2:B4, 10)',
+                right: '=COUNTIF(10, B2:B4)',
+                correct: 'left',
+                explanation: "Cú pháp đúng là: =COUNTIF(vùng_dữ_liệu, điều_kiện). Vùng chứa điểm là B2:B4."
+            },
+            {
+                text: "Công thức để đếm số lượng bạn tên 'Minh' trong danh sách?",
+                table: `
+                    <table class="spreadsheet-table">
+                        <tr><th></th><th>A</th></tr>
+                        <tr><th>1</th><td>Tên</td></tr>
+                        <tr><th>2</th><td>Minh</td></tr>
+                        <tr><th>3</th><td>Lan</td></tr>
+                        <tr><th>4</th><td>Minh</td></tr>
+                    </table>`,
+                left: '=COUNTIF(A2:A4, Minh)',
+                right: '=COUNTIF(A2:A4, "Minh")',
+                correct: 'right',
+                explanation: "Điều kiện là văn bản (text) phải được đặt trong dấu ngoặc kép (ví dụ: \"Minh\")."
+            },
+            {
+                text: "Kết quả của công thức =COUNTIF(A2:A5, \">8\") là bao nhiêu?",
+                table: `
+                    <table class="spreadsheet-table">
+                        <tr><th></th><th>A</th></tr>
+                        <tr><th>1</th><td>Điểm</td></tr>
+                        <tr><th>2</th><td>7</td></tr>
+                        <tr><th>3</th><td>9</td></tr>
+                        <tr><th>4</th><td>8</td></tr>
+                        <tr><th>5</th><td>10</td></tr>
+                    </table>`,
+                left: '2',
+                right: '3',
+                correct: 'left',
+                explanation: "Chỉ có 9 và 10 là lớn hơn 8. Số 8 không lớn hơn 8. Vậy kết quả là 2."
+            },
+            {
+                text: "Bạn muốn đếm số ngày có thời tiết là 'Mưa'. Phần 'Criteria' (Điều kiện) là gì?",
+                table: `
+                    <table class="spreadsheet-table">
+                        <tr><th></th><th>A</th></tr>
+                        <tr><th>1</th><td>Thời tiết</td></tr>
+                        <tr><th>2</th><td>Nắng</td></tr>
+                        <tr><th>3</th><td>Mưa</td></tr>
+                        <tr><th>4</th><td>Mưa</td></tr>
+                    </table>`,
+                left: 'A2:A4',
+                right: '"Mưa"',
+                correct: 'right',
+                explanation: "Criteria là tiêu chí bạn muốn đếm. Ở đây tiêu chí là \"Mưa\"."
+            },
+            {
+                text: "Điều kiện (Criteria) trong hàm COUNTIF có thể là:",
+                table: `
+                    <div class="p-4 text-center italic text-gray-500">Câu hỏi lý thuyết</div>
+                `,
+                left: 'Chỉ là số',
+                right: 'Số, văn bản hoặc biểu thức',
+                correct: 'right',
+                explanation: "COUNTIF đếm được cả số (10), văn bản (\"Giỏi\") và biểu thức so sánh (\">5\")."
+            },
+            {
+                text: "Công thức nào đếm số ô có giá trị KHÁC 0 trong vùng A1:A5?",
+                table: `
+                    <table class="spreadsheet-table">
+                        <tr><th></th><th>A</th></tr>
+                        <tr><th>1</th><td>Giá trị</td></tr>
+                        <tr><th>2</th><td>5</td></tr>
+                        <tr><th>3</th><td>0</td></tr>
+                        <tr><th>4</th><td>2</td></tr>
+                        <tr><th>5</th><td>0</td></tr>
+                    </table>`,
+                left: '=COUNTIF(A1:A5, "<>0")',
+                right: '=COUNTIF(A1:A5, "!=0")',
+                correct: 'left',
+                explanation: "Trong Excel/Spreadsheets, toán tử 'Khác' được viết là <>."
+            },
+            {
+                text: "Kết quả của công thức =COUNTIF(B2:B6, \"Nam\")?",
+                table: `
+                    <table class="spreadsheet-table">
+                        <tr><th></th><th>A</th><th>B</th></tr>
+                        <tr><th>1</th><td>Tên</td><td>Giới tính</td></tr>
+                        <tr><th>2</th><td>Hùng</td><td>Nam</td></tr>
+                        <tr><th>3</th><td>Lan</td><td>Nữ</td></tr>
+                        <tr><th>4</th><td>Tuấn</td><td>Nam</td></tr>
+                        <tr><th>5</th><td>Mai</td><td>Nữ</td></tr>
+                        <tr><th>6</th><td>Đức</td><td>Nam</td></tr>
+                    </table>`,
+                left: '2',
+                right: '3',
+                correct: 'right',
+                explanation: "Có 3 bạn giới tính Nam: Hùng, Tuấn, Đức."
+            }
+        ];
+
+        // --- 2. GAME STATE ---
+        let currentQIndex = 0;
+        let score = 0;
+        let isLocked = false; // Prevent input during transitions
+        let tiltDirection = null; // 'left', 'right', or null
+        let tiltStartTime = 0;
+        let holdDuration = 1000; // ms required to confirm
+        let isMusicPlaying = false;
+        
+        // --- 3. DOM ELEMENTS ---
+        const startScreen = document.getElementById('start-screen');
+        const gameArea = document.getElementById('game-area');
+        const endScreen = document.getElementById('end-screen');
+        const startBtn = document.getElementById('start-btn');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const btnText = document.getElementById('btn-text');
+        
+        const qCurrentSpan = document.getElementById('q-current');
+        const scoreSpan = document.getElementById('score-display');
+        const questionText = document.getElementById('question-text');
+        const tableContainer = document.getElementById('data-table-container');
+        
+        const cardLeft = document.getElementById('card-left');
+        const cardRight = document.getElementById('card-right');
+        const contentLeft = document.getElementById('opt-left-content');
+        const contentRight = document.getElementById('opt-right-content');
+        const progressLeft = document.getElementById('progress-left');
+        const progressRight = document.getElementById('progress-right');
+
+        const feedbackOverlay = document.getElementById('feedback-overlay');
+        const feedbackTitle = document.getElementById('feedback-title');
+        const feedbackDesc = document.getElementById('feedback-desc');
+        const countdownOverlay = document.getElementById('countdown-overlay');
+        const countdownText = document.getElementById('countdown-text');
+        
+        const musicToggleBtn = document.getElementById('music-toggle');
+        const musicIcon = document.getElementById('music-icon');
+        const bgMusic = document.getElementById('bg-music');
+
+        // --- 4. AUDIO SYSTEM (Synthesized SFX + BGM) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playTone(freq, type, duration) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.type = type; // 'sine', 'square', 'triangle', 'sawtooth'
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playCorrectSound() {
+            // High pitch pleasant chord (C Major arpeggio)
+            playTone(523.25, 'sine', 0.1); // C5
+            setTimeout(() => playTone(659.25, 'sine', 0.1), 100); // E5
+            setTimeout(() => playTone(783.99, 'sine', 0.3), 200); // G5
+        }
+
+        function playWrongSound() {
+            // Low pitch buzz
+            playTone(150, 'sawtooth', 0.4);
+        }
+
+        function playTickSound() {
+            // Short wooden tick
+            playTone(800, 'triangle', 0.05);
+        }
+
+        function toggleMusic() {
+            if (bgMusic.paused) {
+                bgMusic.play().then(() => {
+                    isMusicPlaying = true;
+                    musicIcon.innerText = "🔊";
+                }).catch(e => console.log("Audio play blocked", e));
+            } else {
+                bgMusic.pause();
+                isMusicPlaying = false;
+                musicIcon.innerText = "🔇";
+            }
+        }
+
+        musicToggleBtn.addEventListener('click', toggleMusic);
+
+        // --- 5. SETUP MEDIAPIPE ---
+        const videoElement = document.getElementsByClassName('input_video')[0];
+        const canvasElement = document.getElementsByClassName('output_canvas')[0];
+        const canvasCtx = canvasElement.getContext('2d');
+
+        function onResults(results) {
+            // Draw video to canvas
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+            
+            // Logic for Head Tilt
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                const landmarks = results.multiFaceLandmarks[0];
+                
+                // Keypoints: 33 (Left Eye Inner), 263 (Right Eye Inner)
+                const leftEye = landmarks[33];
+                const rightEye = landmarks[263];
+                
+                // Calculate vertical difference
+                // MediaPipe Y coordinates: 0 is top, 1 is bottom.
+                const yDiff = leftEye.y - rightEye.y;
+                
+                // Pass the raw difference to processTilt
+                processTilt(yDiff);
+            }
+            canvasCtx.restore();
+        }
+
+        const faceMesh = new FaceMesh({locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+        }});
+        
+        faceMesh.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: true,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+        faceMesh.onResults(onResults);
+
+        // --- 5. GAME LOGIC ---
+
+        function processTilt(yDiff) {
+            if (isLocked) return;
+
+            // Threshold for tilt sensitivity
+            // 0.05 is a moderate tilt.
+            const TILT_THRESHOLD = 0.04; 
+            
+            let detectedDir = null;
+
+            // Logic SWAPPED based on user feedback:
+            // "Tôi nghiên trái thì chấm phải" -> Previous logic was inverted.
+            // New Logic:
+            // If yDiff < -TILT_THRESHOLD -> Left
+            // If yDiff > TILT_THRESHOLD -> Right
+            
+            if (yDiff < -TILT_THRESHOLD) {
+                detectedDir = 'left'; 
+            } else if (yDiff > TILT_THRESHOLD) {
+                detectedDir = 'right';
+            }
+
+            // Logic for Holding
+            if (detectedDir) {
+                if (tiltDirection === detectedDir) {
+                    const elapsed = Date.now() - tiltStartTime;
+                    const progress = Math.min((elapsed / holdDuration) * 100, 100);
+                    
+                    // Update UI Bars
+                    if (detectedDir === 'left') {
+                        progressLeft.style.width = `${progress}%`;
+                        cardLeft.classList.add('selected-left');
+                        // Ensure right is cleared
+                        progressRight.style.width = '0%';
+                        cardRight.classList.remove('selected-right');
+                    } else {
+                        progressRight.style.width = `${progress}%`;
+                        cardRight.classList.add('selected-right');
+                        // Ensure left is cleared
+                        progressLeft.style.width = '0%';
+                        cardLeft.classList.remove('selected-left');
+                    }
+
+                    // Check Trigger
+                    if (elapsed >= holdDuration) {
+                        checkAnswer(detectedDir);
+                    }
+                } else {
+                    // Started new tilt direction
+                    tiltDirection = detectedDir;
+                    tiltStartTime = Date.now();
+                    resetCards();
+                }
+            } else {
+                // In deadzone
+                tiltDirection = null;
+                resetCards();
+            }
+        }
+
+        function resetCards() {
+            progressLeft.style.width = '0%';
+            progressRight.style.width = '0%';
+            cardLeft.classList.remove('selected-left');
+            cardRight.classList.remove('selected-right');
+        }
+
+        function loadQuestion() {
+            if (currentQIndex >= questions.length) {
+                showEndScreen();
+                return;
+            }
+
+            const q = questions[currentQIndex];
+            
+            // Reset UI
+            isLocked = false;
+            resetCards();
+            cardLeft.classList.remove('correct', 'incorrect');
+            cardRight.classList.remove('correct', 'incorrect');
+            feedbackOverlay.classList.add('hidden');
+            countdownOverlay.classList.add('hidden');
+
+            // Fill Data
+            qCurrentSpan.innerText = currentQIndex + 1;
+            questionText.innerText = q.text;
+            tableContainer.innerHTML = q.table;
+            contentLeft.innerText = q.left;
+            contentRight.innerText = q.right;
+        }
+
+        function checkAnswer(selectedSide) {
+            isLocked = true;
+            const q = questions[currentQIndex];
+            const isCorrect = (selectedSide === q.correct);
+
+            // Visuals
+            if (selectedSide === 'left') {
+                cardLeft.classList.add(isCorrect ? 'correct' : 'incorrect');
+            } else {
+                cardRight.classList.add(isCorrect ? 'correct' : 'incorrect');
+            }
+
+            // Sound & Score
+            if (isCorrect) {
+                score++;
+                playCorrectSound();
+            } else {
+                playWrongSound();
+            }
+            scoreSpan.innerText = score;
+
+            // Show Feedback
+            feedbackTitle.innerText = isCorrect ? "🎉 Chính Xác!" : "😅 Sai Rồi!";
+            feedbackTitle.className = isCorrect ? "text-3xl font-bold mb-2 text-green-600" : "text-3xl font-bold mb-2 text-red-600";
+            feedbackDesc.innerText = q.explanation;
+            feedbackOverlay.classList.remove('hidden');
+
+            // Wait 2 seconds reading time, then countdown
+            setTimeout(() => {
+                startCountdown();
+            }, 2500);
+        }
+
+        function startCountdown() {
+            feedbackOverlay.classList.add('hidden');
+            countdownOverlay.classList.remove('hidden');
+            let count = 3;
+            countdownText.innerText = count;
+            playTickSound(); // Sound for 3
+
+            const timer = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    countdownText.innerText = count;
+                    playTickSound(); // Sound for 2, 1
+                } else {
+                    clearInterval(timer);
+                    currentQIndex++;
+                    loadQuestion();
+                }
+            }, 1000);
+        }
+
+        function showEndScreen() {
+            gameArea.classList.add('hidden');
+            endScreen.classList.remove('hidden');
+            playCorrectSound(); // Fanfare
+            document.getElementById('final-score').innerText = score;
+            
+            const msgEl = document.getElementById('final-msg');
+            if (score === 7) msgEl.innerText = "Xuất sắc! Bạn là chuyên gia Excel!";
+            else if (score >= 5) msgEl.innerText = "Làm tốt lắm! Bạn đã nắm vững kiến thức.";
+            else msgEl.innerText = "Hãy cố gắng luyện tập thêm nhé!";
+        }
+
+        // --- 6. INITIALIZATION ---
+
+        startBtn.addEventListener('click', async () => {
+            // Start Audio Context on user gesture
+            if (audioCtx.state === 'suspended') {
+                await audioCtx.resume();
+            }
+            // Try to play music
+            toggleMusic();
+
+            // UI Update
+            startBtn.disabled = true;
+            btnText.innerText = "Đang tải Camera...";
+            loadingSpinner.classList.remove('hidden');
+
+            try {
+                const camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await faceMesh.send({image: videoElement});
+                    },
+                    width: 640,
+                    height: 480
+                });
+                await camera.start();
+                
+                // Switch Screens
+                startScreen.classList.add('hidden');
+                gameArea.classList.remove('hidden');
+                gameArea.classList.add('flex');
+                
+                loadQuestion();
+
+            } catch (err) {
+                console.error(err);
+                document.getElementById('error-msg').classList.remove('hidden');
+                startBtn.disabled = false;
+                btnText.innerText = "Thử lại";
+                loadingSpinner.classList.add('hidden');
+            }
+        });
+
+    </script>
+</body>
+</html>
